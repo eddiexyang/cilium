@@ -163,6 +163,7 @@ static __always_inline void
 fib_set_l3_tot_len(struct __ctx_buff *ctx,
 		   struct bpf_fib_lookup_padded *fib_params)
 {
+	bpf_barrier();
 	if (fib_params->l.tot_len || THIS_IS_L3_DEV || ctx_gso_size(ctx))
 		return;
 

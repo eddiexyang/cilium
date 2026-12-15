@@ -123,6 +123,8 @@ int egress_gw_fib_lookup_and_redirect(struct __ctx_buff *ctx, __be32 egress_ip, 
 		flags = (BPF_FIB_LOOKUP_DIRECT | BPF_FIB_LOOKUP_TBID);
 	}
 
+	__u32 ingress_ifindex = ctx_get_ifindex(ctx);
+
 	ret = (__s8)fib_lookup_v4(ctx, &fib_params, egress_ip, daddr, flags);
 
 	switch (ret) {
@@ -138,7 +140,7 @@ int egress_gw_fib_lookup_and_redirect(struct __ctx_buff *ctx, __be32 egress_ip, 
 		egress_ifindex = fib_params.l.ifindex;
 
 	/* Skip redirect in to-netdev if we stay on the same iface: */
-	if (is_defined(IS_BPF_HOST) && egress_ifindex == ctx_get_ifindex(ctx))
+	if (is_defined(IS_BPF_HOST) && egress_ifindex == ingress_ifindex)
 		return CTX_ACT_OK;
 
 	return fib_do_redirect(ctx, true, &fib_params, false, ret,
@@ -493,6 +495,8 @@ int egress_gw_fib_lookup_and_redirect_v6(struct __ctx_buff *ctx,
 		flags = (BPF_FIB_LOOKUP_DIRECT | BPF_FIB_LOOKUP_TBID);
 	}
 
+	__u32 ingress_ifindex = ctx_get_ifindex(ctx);
+
 	ret = (__s8)fib_lookup_v6(ctx, fib_params,
 				  (struct in6_addr *)egress_ip,
 				  (struct in6_addr *)daddr, flags);
@@ -509,7 +513,7 @@ int egress_gw_fib_lookup_and_redirect_v6(struct __ctx_buff *ctx,
 	if (!egress_ifindex)
 		egress_ifindex = fib_params->l.ifindex;
 
-	if (is_defined(IS_BPF_HOST) && egress_ifindex == ctx_get_ifindex(ctx))
+	if (is_defined(IS_BPF_HOST) && egress_ifindex == ingress_ifindex)
 		return CTX_ACT_OK;
 
 	return fib_do_redirect(ctx, true, fib_params, false, ret,
