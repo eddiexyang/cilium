@@ -40,11 +40,13 @@ long mock_redirect_neigh(__maybe_unused int ifindex,
 
 struct fib_lookup_recorder {
 	__u32 flags;
+	__u16 tot_len;
 } fib_lookup_recorder = {0};
 
 void reset_fib_lookup_recorder(struct fib_lookup_recorder *r)
 {
 	r->flags = 0;
+	r->tot_len = 0;
 }
 
 #define fib_lookup mock_fib_lookup
@@ -54,6 +56,7 @@ long mock_fib_lookup(void *ctx __maybe_unused,
 		     int plen __maybe_unused, __u32 flags __maybe_unused)
 {
 	fib_lookup_recorder.flags = flags;
+	fib_lookup_recorder.tot_len = params ? params->tot_len : 0;
 	return 0;
 }
 
@@ -202,7 +205,7 @@ int test2_check(struct __ctx_buff *ctx)
 	});
 
 	TEST("fib_redirect_v4", {
-		struct iphdr hdr = { 0 };
+		struct iphdr hdr = { .tot_len = bpf_htons(1440) };
 		int oif = 0;
 		__s8 ext_err;
 
@@ -215,12 +218,15 @@ int test2_check(struct __ctx_buff *ctx)
 			test_fatal("expected flags %x, got %d",
 				   BPF_FIB_LOOKUP_SKIP_NEIGH,
 				   fib_lookup_recorder.flags);
+		if (fib_lookup_recorder.tot_len != 1440)
+			test_fatal("expected tot_len 1440, got %u",
+				   fib_lookup_recorder.tot_len);
 
 		reset_fib_lookup_recorder(&fib_lookup_recorder);
 	});
 
 	TEST("fib_redirect_v6", {
-		struct ipv6hdr hdr6 = { 0 };
+		struct ipv6hdr hdr6 = { .payload_len = bpf_htons(1400) };
 		int oif = 0;
 		__s8 ext_err;
 
@@ -233,6 +239,9 @@ int test2_check(struct __ctx_buff *ctx)
 			test_fatal("expected flags %x, got %d",
 				   BPF_FIB_LOOKUP_SKIP_NEIGH,
 				   fib_lookup_recorder.flags);
+		if (fib_lookup_recorder.tot_len != 1440)
+			test_fatal("expected tot_len 1440, got %u",
+				   fib_lookup_recorder.tot_len);
 
 		reset_fib_lookup_recorder(&fib_lookup_recorder);
 	});

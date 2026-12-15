@@ -159,12 +159,29 @@ fib_lookup_skip_neigh() {
 	return 0;
 }
 
+static __always_inline void
+fib_set_l3_tot_len(struct __ctx_buff *ctx,
+		   struct bpf_fib_lookup_padded *fib_params)
+{
+	if (fib_params->l.tot_len || THIS_IS_L3_DEV || ctx_gso_size(ctx))
+		return;
+
+	if (ctx_full_len(ctx) > __ETH_HLEN) {
+		__u64 l3_len = ctx_full_len(ctx) - __ETH_HLEN;
+
+		if (l3_len <= 0xffff)
+			fib_params->l.tot_len = (__u16)l3_len;
+	}
+}
+
 static __always_inline int
 fib_redirect(struct __ctx_buff *ctx, const bool needs_l2_check,
 	     struct bpf_fib_lookup_padded *fib_params, bool use_neigh_map,
 	     __s8 *ext_err, int *oif)
 {
 	int ret;
+
+	fib_set_l3_tot_len(ctx, fib_params);
 
 	ret = (int)fib_lookup(ctx, &fib_params->l, sizeof(fib_params->l),
 			      fib_lookup_skip_neigh());
@@ -202,6 +219,9 @@ fib_lookup_v6(struct __ctx_buff *ctx, struct bpf_fib_lookup_padded *fib_params,
 		       (union v6addr *)ipv6_src);
 	ipv6_addr_copy((union v6addr *)&fib_params->l.ipv6_dst,
 		       (union v6addr *)ipv6_dst);
+
+	if (!(flags & BPF_FIB_LOOKUP_SRC))
+		fib_set_l3_tot_len(ctx, fib_params);
 
 	flags |= fib_lookup_skip_neigh();
 
@@ -253,6 +273,13 @@ fib_redirect_v6(struct __ctx_buff *ctx, int l3_off,
 		flags = (BPF_FIB_LOOKUP_DIRECT | BPF_FIB_LOOKUP_TBID);
 	}
 
+	if (!ctx_gso_size(ctx) && ip6->payload_len) {
+		__u32 l3_len = sizeof(*ip6) + bpf_ntohs(ip6->payload_len);
+
+		if (l3_len <= 0xffff)
+			fib_params.l.tot_len = (__u16)l3_len;
+	}
+
 	fib_result = fib_lookup_v6(ctx, &fib_params, &ip6->saddr, &ip6->daddr, flags);
 	switch (fib_result) {
 	case BPF_FIB_LKUP_RET_SUCCESS:
@@ -288,6 +315,9 @@ fib_lookup_v4(struct __ctx_buff *ctx, struct bpf_fib_lookup_padded *fib_params,
 	fib_params->l.ifindex	= ctx_get_ifindex(ctx);
 	fib_params->l.ipv4_src	= ipv4_src;
 	fib_params->l.ipv4_dst	= ipv4_dst;
+
+	if (!(flags & BPF_FIB_LOOKUP_SRC))
+		fib_set_l3_tot_len(ctx, fib_params);
 
 	flags |= fib_lookup_skip_neigh();
 
@@ -334,6 +364,9 @@ fib_redirect_v4(struct __ctx_buff *ctx, int l3_off,
 		fib_params.l.tbid = tbid;
 		flags = (BPF_FIB_LOOKUP_DIRECT | BPF_FIB_LOOKUP_TBID);
 	}
+
+	if (!ctx_gso_size(ctx))
+		fib_params.l.tot_len = bpf_ntohs(ip4->tot_len);
 
 	fib_result = fib_lookup_v4(ctx, &fib_params, ip4->saddr, ip4->daddr, flags);
 	switch (fib_result) {

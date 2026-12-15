@@ -242,6 +242,8 @@ nodeport_fib_lookup_and_redirect(struct __ctx_buff *ctx,
 	__u32 oif;
 	int ret;
 
+	fib_set_l3_tot_len(ctx, fib_params);
+
 	ret = (int)fib_lookup(ctx, &fib_params->l, sizeof(fib_params->l),
 			      fib_lookup_skip_neigh());
 
