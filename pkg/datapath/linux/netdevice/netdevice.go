@@ -5,6 +5,7 @@ package netdevice
 
 import (
 	"fmt"
+	"net"
 	"net/netip"
 
 	"github.com/vishvananda/netlink"
@@ -53,6 +54,9 @@ func getIfaceWithIPv4Address(ip netip.Addr) (string, error) {
 	}
 
 	for _, l := range links {
+		if l.Attrs().Flags&net.FlagLoopback != 0 {
+			continue
+		}
 		addrs, err := safenetlink.AddrList(l, netlink.FAMILY_V4)
 		if err != nil {
 			return "", err
@@ -106,6 +110,9 @@ func GetIfaceWithIPv6Address(ip netip.Addr) (string, error) {
 	}
 
 	for _, l := range links {
+		if l.Attrs().Flags&net.FlagLoopback != 0 {
+			continue
+		}
 		addrs, err := safenetlink.AddrList(l, netlink.FAMILY_V6)
 		if err != nil {
 			return "", err

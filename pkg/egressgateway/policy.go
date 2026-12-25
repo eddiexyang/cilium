@@ -6,6 +6,7 @@ package egressgateway
 import (
 	"fmt"
 	"hash/fnv"
+	"net"
 	"net/netip"
 	"slices"
 
@@ -194,6 +195,9 @@ func deviceGetPrimaryAddresses(manager *Manager, iface string) (netip.Addr, neti
 
 func getDeviceWithAddress(manager *Manager, addr netip.Addr) *tables.Device {
 	for dev := range manager.deviceTable.All(manager.db.ReadTxn()) {
+		if dev.Flags&net.FlagLoopback != 0 {
+			continue
+		}
 		if dev.HasIP(addr) {
 			return dev
 		}

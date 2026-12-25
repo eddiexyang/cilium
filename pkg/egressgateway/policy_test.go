@@ -4,12 +4,16 @@
 package egressgateway
 
 import (
+	"net"
 	"net/netip"
 	"testing"
 
+	"github.com/cilium/statedb"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/types"
 
+	"github.com/cilium/cilium/pkg/datapath/tables"
 	slimv1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/apis/meta/v1"
 	"github.com/cilium/cilium/pkg/labels"
 	"github.com/cilium/cilium/pkg/policy/api"
@@ -211,4 +215,48 @@ func TestPolicyConfig_updateMatchedEndpointIDs(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestGetDeviceWithAddressSkipsLoopback(t *testing.T) {
+	db := statedb.New()
+	devTable, err := tables.NewDeviceTable(db)
+	require.NoError(t, err)
+
+	sharedIP := netip.MustParseAddr("192.0.2.1")
+	loOnlyIP := netip.MustParseAddr("198.51.100.1")
+
+	wtxn := db.WriteTxn(devTable)
+	_, _, err = devTable.Insert(wtxn, &tables.Device{
+		Index: 1,
+		Name:  "lo",
+		Flags: net.FlagUp | net.FlagLoopback,
+		Addrs: []tables.DeviceAddress{
+			{Addr: sharedIP},
+			{Addr: loOnlyIP},
+		},
+	})
+	require.NoError(t, err)
+	_, _, err = devTable.Insert(wtxn, &tables.Device{
+		Index: 2,
+		Name:  "eth0",
+		Flags: net.FlagUp,
+		Addrs: []tables.DeviceAddress{
+			{Addr: sharedIP},
+		},
+		Selected: true,
+	})
+	require.NoError(t, err)
+	wtxn.Commit()
+
+	m := &Manager{
+		db:          db,
+		deviceTable: devTable,
+	}
+
+	dev := getDeviceWithAddress(m, sharedIP)
+	require.NotNil(t, dev)
+	assert.Equal(t, "eth0", dev.Name)
+	assert.Equal(t, 2, dev.Index)
+
+	assert.Nil(t, getDeviceWithAddress(m, loOnlyIP))
 }
